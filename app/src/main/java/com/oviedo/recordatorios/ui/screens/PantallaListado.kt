@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,7 +44,9 @@ fun PantallaListado(
     viewModelFactory: RecordatoriosViewModelFactory,
     onCrearRecordatorio: () -> Unit,
     onRecordatorioClick: (Int) -> Unit,
-    onPreferenciasClick: () -> Unit
+    onPreferenciasClick: () -> Unit,
+    onVerConflictos: () -> Unit,
+    onCerrarSesion: () -> Unit
 ) {
     val recordatoriosViewModel: RecordatoriosViewModel = viewModel(factory = viewModelFactory)
     val listadoState by recordatoriosViewModel.listadoState.collectAsStateWithLifecycle()
@@ -56,6 +59,8 @@ fun PantallaListado(
         onCrearRecordatorio = onCrearRecordatorio,
         onRecordatorioClick = onRecordatorioClick,
         onPreferenciasClick = onPreferenciasClick,
+        onVerConflictos = onVerConflictos,
+        onCerrarSesion = onCerrarSesion,
         onReintentar = recordatoriosViewModel::cargarRecordatorios,
         onReintentarSincronizacion = recordatoriosViewModel::reintentarSincronizacion
     )
@@ -72,6 +77,8 @@ fun ContenidoListado(
     onCrearRecordatorio: () -> Unit,
     onRecordatorioClick: (Int) -> Unit,
     onPreferenciasClick: () -> Unit,
+    onVerConflictos: () -> Unit,
+    onCerrarSesion: () -> Unit,
     onReintentar: () -> Unit,
     onReintentarSincronizacion: () -> Unit,
     modifier: Modifier = Modifier
@@ -82,6 +89,14 @@ fun ContenidoListado(
             TopAppBar(
                 title = { Text("Mis recordatorios") },
                 actions = {
+                    TextButton(
+                        onClick = onVerConflictos
+                    ) {
+                        Text("Conflictos")
+                    }
+                    TextButton(onClick = onCerrarSesion) {
+                        Text("Salir")
+                    }
                     IconButton(onClick = onPreferenciasClick) {
                         Icon(Icons.Filled.Settings, contentDescription = "Preferencias")
                     }

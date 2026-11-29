@@ -10,3 +10,6 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+# Firestore deserializa este modelo por reflexión (toObject): se conservan
+# la clase, su constructor sin argumentos y los nombres de sus propiedades.
+-keep class com.oviedo.recordatorios.data.remote.firestore.RecordatorioFirestoreDto { *; }

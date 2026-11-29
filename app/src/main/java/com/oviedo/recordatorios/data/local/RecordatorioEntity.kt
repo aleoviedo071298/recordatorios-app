@@ -16,6 +16,9 @@ import androidx.room.PrimaryKey
  * - versionLocal: aumenta con cada cambio local; evita marcar como
  *   sincronizada una versión que cambió durante el envío.
  * - errorSincronizacion: motivo de un rechazo permanente del servicio.
+ * - usuarioId: UID del usuario autenticado de Firebase Auth.
+ * - versionRemota: última versión confirmada por el servidor.
+ * - operacionPendienteId: identificador único de la operación de cambio actual.
  */
 @Entity(
     tableName = "recordatorios",
@@ -36,5 +39,11 @@ data class RecordatorioEntity(
     val eliminado: Boolean = false,
     @ColumnInfo(defaultValue = "0")
     val versionLocal: Long = 0L,
-    val errorSincronizacion: String? = null
+    val errorSincronizacion: String? = null,
+    @ColumnInfo(defaultValue = "''")
+    val usuarioId: String = "",
+    @ColumnInfo(defaultValue = "0")
+    val versionRemota: Long = 0L,
+    @ColumnInfo(defaultValue = "''")
+    val operacionPendienteId: String = ""
 )

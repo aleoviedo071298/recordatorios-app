@@ -6,10 +6,12 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.oviedo.recordatorios.ui.screens.PantallaConflictos
 import com.oviedo.recordatorios.ui.screens.PantallaCrear
 import com.oviedo.recordatorios.ui.screens.PantallaDetalle
 import com.oviedo.recordatorios.ui.screens.PantallaListado
 import com.oviedo.recordatorios.ui.screens.PantallaPreferencias
+import com.oviedo.recordatorios.ui.viewmodel.ConflictosViewModelFactory
 import com.oviedo.recordatorios.ui.viewmodel.PreferenciasViewModelFactory
 import com.oviedo.recordatorios.ui.viewmodel.RecordatoriosViewModelFactory
 
@@ -17,6 +19,7 @@ object Rutas {
     const val LISTADO = "listado"
     const val CREAR = "crear"
     const val PREFERENCIAS = "preferencias"
+    const val CONFLICTOS = "conflictos"
     const val ARG_ID = "id"
     const val DETALLE = "detalle/{$ARG_ID}"
     const val EDITAR = "editar/{$ARG_ID}"
@@ -28,10 +31,11 @@ object Rutas {
 @Composable
 fun RecordatoriosNavHost(
     viewModelFactory: RecordatoriosViewModelFactory,
-    preferenciasFactory: PreferenciasViewModelFactory
+    preferenciasFactory: PreferenciasViewModelFactory,
+    conflictosFactory: ConflictosViewModelFactory,
+    uid: String,
+    onCerrarSesion: () -> Unit
 ) {
-    // El NavController se administra solo en este nivel; las pantallas
-    // reciben lambdas y nunca el NavController.
     val navController = rememberNavController()
 
     NavHost(
@@ -43,7 +47,9 @@ fun RecordatoriosNavHost(
                 viewModelFactory = viewModelFactory,
                 onCrearRecordatorio = { navController.navigate(Rutas.CREAR) },
                 onRecordatorioClick = { id -> navController.navigate(Rutas.detalle(id)) },
-                onPreferenciasClick = { navController.navigate(Rutas.PREFERENCIAS) }
+                onPreferenciasClick = { navController.navigate(Rutas.PREFERENCIAS) },
+                onVerConflictos = { navController.navigate(Rutas.CONFLICTOS) },
+                onCerrarSesion = onCerrarSesion
             )
         }
 
@@ -71,6 +77,13 @@ fun RecordatoriosNavHost(
         composable(Rutas.PREFERENCIAS) {
             PantallaPreferencias(
                 viewModelFactory = preferenciasFactory,
+                onVolver = { navController.popBackStack() }
+            )
+        }
+
+        composable(Rutas.CONFLICTOS) {
+            PantallaConflictos(
+                factory = conflictosFactory,
                 onVolver = { navController.popBackStack() }
             )
         }

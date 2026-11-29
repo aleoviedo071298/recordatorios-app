@@ -1,142 +1,153 @@
 package com.oviedo.recordatorios.data
 
-import android.content.Context
 import com.oviedo.recordatorios.EstadoRecordatorio
 import com.oviedo.recordatorios.Prioridad
 import com.oviedo.recordatorios.Recordatorio
 import com.oviedo.recordatorios.data.local.RecordatorioDao
-import com.oviedo.recordatorios.data.mapper.aTexto
 import com.oviedo.recordatorios.data.mapper.toDomain
 import com.oviedo.recordatorios.data.mapper.toEntity
 import com.oviedo.recordatorios.data.preferences.OrdenListado
-import com.oviedo.recordatorios.data.preferences.PreferenciasRepository
-import com.oviedo.recordatorios.data.sync.ProgramadorSincronizacion
+import com.oviedo.recordatorios.data.preferences.PreferenciasApp
+import com.oviedo.recordatorios.data.sync.ProgramadorSync
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.util.UUID
 
 /**
- * Repositorio local-first. Coordina las tres fuentes:
+ * Repositorio local-first.
  *
- * - Room: fuente de verdad. Toda lectura de la interfaz sale de acá.
- * - DataStore: decide qué se muestra y en qué orden.
- * - Servicio remoto: se usa solo a través de la sincronización en
- *   segundo plano (WorkManager), nunca desde una pantalla.
- *
- * Toda escritura se aplica primero en Room y queda pendiente; después se
- * programa la sincronización, que la envía cuando hay conexión.
+ * - Room es la fuente de verdad: toda lectura de la interfaz sale de acá y
+ *   siempre filtrada por el uid de la sesión activa.
+ * - Toda escritura se aplica primero en Room, queda pendiente y después se
+ *   programa la sincronización con Firestore.
+ * - Cuando cambia la sesión, los Flow pasan a los datos de la nueva cuenta
+ *   (o a una lista vacía si no hay sesión).
  */
 class RepositorioRoom(
     private val dao: RecordatorioDao,
-    private val preferencias: PreferenciasRepository,
-    private val context: Context
+    private val preferencias: Flow<PreferenciasApp>,
+    private val sesion: Flow<String?>,
+    private val uidActual: () -> String?,
+    private val programador: ProgramadorSync
 ) : RecordatorioRepository {
 
-    // ---------------------------------------------------------------
-    // Lecturas (Flow desde Room)
-    // ---------------------------------------------------------------
+    private fun uidRequerido(): String =
+        uidActual() ?: throw IllegalStateException("No hay una sesión iniciada")
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observarListado(): Flow<ListadoRecordatorios> =
-        preferencias.preferencias
-            .distinctUntilChanged()
-            .flatMapLatest { prefs ->
-                val origen = if (prefs.mostrarCompletados) {
-                    dao.obtenerTodos()
-                } else {
-                    dao.obtenerExcluyendoEstado(EstadoRecordatorio.Completado.aTexto())
-                }
-
-                combine(origen, dao.contarVisibles()) { entidades, total ->
+        sesion.distinctUntilChanged().flatMapLatest { uid ->
+            if (uid == null) {
+                flowOf(ListadoRecordatorios(emptyList(), 0))
+            } else {
+                combine(
+                    dao.observarPorUsuario(uid),
+                    preferencias.distinctUntilChanged()
+                ) { entidades, prefs ->
+                    val recordatorios = entidades.map { it.toDomain() }
+                    val visibles = if (prefs.mostrarCompletados) {
+                        recordatorios
+                    } else {
+                        recordatorios.filter { it.estado != EstadoRecordatorio.Completado }
+                    }
                     ListadoRecordatorios(
-                        recordatorios = ordenar(
-                            entidades.map { it.toDomain() },
-                            prefs.ordenListado
-                        ),
-                        totalGuardados = total
+                        recordatorios = ordenar(visibles, prefs.ordenListado),
+                        totalGuardados = entidades.size
                     )
                 }
             }
+        }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observarPorId(id: Int): Flow<Recordatorio?> =
-        dao.obtenerPorId(id).map { it?.toDomain() }
+        sesion.distinctUntilChanged().flatMapLatest { uid ->
+            if (uid == null) flowOf(null)
+            else dao.obtenerPorIdYUsuario(id, uid).map { it?.toDomain() }
+        }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observarEstadoSincronizacion(): Flow<EstadoSincronizacionGeneral> =
-        combine(
-            dao.observarCantidadPendientes(),
-            dao.observarCantidadConError(),
-            ProgramadorSincronizacion.observarEnCurso(context)
-        ) { pendientes, conError, enCurso ->
-            EstadoSincronizacionGeneral(
-                pendientes = pendientes,
-                conError = conError,
-                enCurso = enCurso
-            )
+        sesion.distinctUntilChanged().flatMapLatest { uid ->
+            if (uid == null) {
+                flowOf(EstadoSincronizacionGeneral())
+            } else {
+                combine(
+                    dao.observarCantidadPendientes(uid),
+                    dao.observarCantidadConError(uid),
+                    programador.observarEnCurso(uid)
+                ) { pendientes, conError, enCurso ->
+                    EstadoSincronizacionGeneral(pendientes, conError, enCurso)
+                }
+            }
         }
 
     override suspend fun obtenerPorId(id: Int): Recordatorio? =
-        dao.obtenerPorId(id).first()?.toDomain()
-
-    // ---------------------------------------------------------------
-    // Escrituras (primero Room, después sincronización)
-    // ---------------------------------------------------------------
+        dao.obtenerPorIdYUsuario(id, uidRequerido()).first()?.toDomain()
 
     override suspend fun crearRecordatorio(recordatorio: Recordatorio) {
-        val entidad = recordatorio.toEntity().copy(
-            id = 0,
-            idRemoto = UUID.randomUUID().toString(),
-            pendienteSincronizacion = true,
-            eliminado = false,
-            versionLocal = 1L,
-            errorSincronizacion = null
+        val uid = uidRequerido()
+        dao.insertar(
+            recordatorio.toEntity().copy(
+                id = 0,
+                usuarioId = uid,
+                idRemoto = UUID.randomUUID().toString(),
+                pendienteSincronizacion = true,
+                eliminado = false,
+                versionLocal = 1L,
+                versionRemota = 0L,
+                errorSincronizacion = null,
+                operacionPendienteId = UUID.randomUUID().toString()
+            )
         )
-        dao.insertar(entidad)
-        ProgramadorSincronizacion.programar(context)
+        programador.programar(uid)
     }
 
     override suspend fun actualizarRecordatorio(recordatorio: Recordatorio) {
-        val actual = dao.obtenerPorId(recordatorio.id).first()
+        val uid = uidRequerido()
+        val actual = dao.obtenerPorIdYUsuario(recordatorio.id, uid).first()
             ?: throw IllegalArgumentException("Recordatorio no encontrado")
+        val datos = recordatorio.toEntity()
 
-        val actualizada = recordatorio.toEntity().copy(
-            id = actual.id,
-            fecha = actual.fecha,
-            idRemoto = actual.idRemoto ?: UUID.randomUUID().toString(),
-            pendienteSincronizacion = true,
-            eliminado = false,
-            versionLocal = actual.versionLocal + 1L,
-            errorSincronizacion = null
+        val filas = dao.actualizarPorUsuario(
+            id = recordatorio.id,
+            uid = uid,
+            versionEsperada = actual.versionLocal,
+            titulo = datos.titulo,
+            descripcion = datos.descripcion,
+            categoria = datos.categoria,
+            prioridad = datos.prioridad,
+            estado = datos.estado,
+            operacionId = UUID.randomUUID().toString()
         )
-        dao.actualizar(actualizada)
-        ProgramadorSincronizacion.programar(context)
+        check(filas == 1) { "El recordatorio cambió. Volvé a intentarlo." }
+        programador.programar(uid)
     }
 
     override suspend fun eliminarRecordatorio(id: Int) {
-        val actual = dao.obtenerPorId(id).first()
+        val uid = uidRequerido()
+        val actual = dao.obtenerPorIdYUsuario(id, uid).first()
             ?: throw IllegalArgumentException("Recordatorio no encontrado")
 
-        // Borrado lógico: el registro desaparece de la interfaz, pero se
-        // conserva hasta que el servicio confirme la eliminación.
-        dao.actualizar(
-            actual.copy(
-                idRemoto = actual.idRemoto ?: UUID.randomUUID().toString(),
-                eliminado = true,
-                pendienteSincronizacion = true,
-                versionLocal = actual.versionLocal + 1L,
-                errorSincronizacion = null
-            )
+        val filas = dao.eliminarPorUsuarioYVersion(
+            id = id,
+            uid = uid,
+            versionEsperada = actual.versionLocal,
+            operacionId = UUID.randomUUID().toString()
         )
-        ProgramadorSincronizacion.programar(context)
+        check(filas == 1) { "El recordatorio cambió. Volvé a intentarlo." }
+        programador.programar(uid)
     }
 
     override suspend fun reintentarSincronizacion() {
-        dao.limpiarErrores()
-        ProgramadorSincronizacion.programar(context)
+        val uid = uidActual() ?: return
+        dao.limpiarErrores(uid)
+        programador.programar(uid)
     }
 
     private fun ordenar(lista: List<Recordatorio>, orden: OrdenListado): List<Recordatorio> =

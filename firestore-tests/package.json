@@ -1,0 +1,12 @@
+{
+  "name": "recordatorios-firestore-rules-tests",
+  "private": true,
+  "description": "Pruebas de las reglas de seguridad de Firestore con Firebase Emulator Suite",
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-recordatorios --config ../firebase.json \"node test-reglas.mjs\""
+  },
+  "devDependencies": {
+    "firebase-tools": "15.37.0"
+  }
+}

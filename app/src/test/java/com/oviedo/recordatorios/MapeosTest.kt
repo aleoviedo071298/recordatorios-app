@@ -2,55 +2,71 @@ package com.oviedo.recordatorios
 
 import com.oviedo.recordatorios.data.local.RecordatorioEntity
 import com.oviedo.recordatorios.data.mapper.toDomain
-import com.oviedo.recordatorios.data.mapper.toDto
-import com.oviedo.recordatorios.data.mapper.toEntityOrNull
+import com.oviedo.recordatorios.data.mapper.toEntityRemota
+import com.oviedo.recordatorios.data.mapper.toFirestoreDto
 import com.oviedo.recordatorios.data.preferences.OrdenListado
-import com.oviedo.recordatorios.data.remote.RecordatorioDto
+import com.oviedo.recordatorios.data.remote.firestore.RecordatorioFirestoreDto
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MapeosTest {
 
-    private val dtoValido = RecordatorioDto(
-        id = "uuid-1",
+    private val documento = RecordatorioFirestoreDto(
         titulo = "  Estudiar Room  ",
         descripcion = "   ",
         categoria = "Estudio",
         prioridad = "Alta",
         estado = "Pendiente",
-        fecha = 1_700_000_000_000L
+        fecha = 1_700_000_000_000L,
+        eliminado = false,
+        versionRemota = 3,
+        ultimaOperacionId = "op-1"
     )
 
     @Test
-    fun dtoValido_seConvierteEnEntidadSincronizada() {
-        val entidad = dtoValido.toEntityOrNull()!!
+    fun documentoValido_seConvierteEnEntidadSincronizadaDelUsuario() {
+        val entidad = documento.toEntityRemota("uid-a", "rem-1")!!
 
-        assertEquals("uuid-1", entidad.idRemoto)
+        assertEquals("uid-a", entidad.usuarioId)
+        assertEquals("rem-1", entidad.idRemoto)
         assertEquals("Estudiar Room", entidad.titulo)
         assertNull(entidad.descripcion)
+        assertEquals(3L, entidad.versionRemota)
         assertFalse(entidad.pendienteSincronizacion)
     }
 
     @Test
-    fun dtoSinIdOSinTitulo_seDescarta() {
-        assertNull(dtoValido.copy(id = null).toEntityOrNull())
-        assertNull(dtoValido.copy(id = " ").toEntityOrNull())
-        assertNull(dtoValido.copy(titulo = "").toEntityOrNull())
+    fun documentoSinTituloOSinIdentificadores_seDescarta() {
+        assertNull(documento.copy(titulo = " ").toEntityRemota("uid-a", "rem-1"))
+        assertNull(documento.toEntityRemota("", "rem-1"))
+        assertNull(documento.toEntityRemota("uid-a", ""))
     }
 
     @Test
-    fun valoresDesconocidosDelServidor_usanLosPredeterminados() {
-        val entidad = dtoValido.copy(
-            categoria = "Otra",
-            prioridad = "Urgentisima",
-            estado = null
-        ).toEntityOrNull()!!
+    fun valoresDesconocidos_usanLosPredeterminados() {
+        val entidad = documento.copy(categoria = "Otra", prioridad = "X", estado = "")
+            .toEntityRemota("uid-a", "rem-1")!!
 
         assertEquals("Personal", entidad.categoria)
         assertEquals("Media", entidad.prioridad)
         assertEquals("Pendiente", entidad.estado)
+    }
+
+    @Test
+    fun entidadADocumento_conservaVersionYBorradoLogico() {
+        val entidad = RecordatorioEntity(
+            id = 7, titulo = "Pagar", descripcion = null, categoria = "Personal",
+            prioridad = "Baja", estado = "Pendiente", fecha = 5L,
+            eliminado = true, versionRemota = 2, usuarioId = "uid-a"
+        )
+        val dto = entidad.toFirestoreDto()
+
+        assertEquals("", dto.descripcion)
+        assertTrue(dto.eliminado)
+        assertEquals(2L, dto.versionRemota)
     }
 
     @Test
@@ -60,24 +76,15 @@ class MapeosTest {
             prioridad = "Baja", estado = "Pendiente", fecha = 1L
         )
 
-        assertEquals(
-            EstadoSincronizacion.Pendiente,
-            base.copy(pendienteSincronizacion = true).toDomain().estadoSincronizacion
-        )
+        assertEquals(EstadoSincronizacion.Pendiente, base.toDomain().estadoSincronizacion)
         assertEquals(
             EstadoSincronizacion.Sincronizado,
             base.copy(pendienteSincronizacion = false).toDomain().estadoSincronizacion
         )
         assertEquals(
-            EstadoSincronizacion.Error("HTTP 400"),
-            base.copy(errorSincronizacion = "HTTP 400").toDomain().estadoSincronizacion
+            EstadoSincronizacion.Error("Conflicto"),
+            base.copy(errorSincronizacion = "Conflicto").toDomain().estadoSincronizacion
         )
-    }
-
-    @Test
-    fun entidadADto_usaElUuidComoIdentificador() {
-        val entidad = dtoValido.toEntityOrNull()!!
-        assertEquals("uuid-1", entidad.toDto("uuid-1").id)
     }
 
     @Test

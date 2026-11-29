@@ -6,7 +6,7 @@ import com.oviedo.recordatorios.EstadoSincronizacion
 import com.oviedo.recordatorios.Prioridad
 import com.oviedo.recordatorios.Recordatorio
 import com.oviedo.recordatorios.data.local.RecordatorioEntity
-import com.oviedo.recordatorios.data.remote.RecordatorioDto
+import com.oviedo.recordatorios.data.remote.firestore.RecordatorioFirestoreDto
 
 // ---------------------------------------------------------------
 // Conversión de los tipos del dominio a texto (Room y servicio)
@@ -83,42 +83,52 @@ fun RecordatorioEntity.toDomain(): Recordatorio = Recordatorio(
 )
 
 // ---------------------------------------------------------------
-// Entity (Room) <-> DTO (servicio remoto)
+// Entity (Room) <-> documento de Firestore
 // ---------------------------------------------------------------
 
-/** Arma el cuerpo que se envía al servicio, identificado por su UUID. */
-fun RecordatorioEntity.toDto(idRemoto: String): RecordatorioDto = RecordatorioDto(
-    id = idRemoto,
+/**
+ * Arma el documento que se envía a Firestore. versionRemota y
+ * ultimaOperacionId los completa la transacción al escribir.
+ */
+fun RecordatorioEntity.toFirestoreDto(): RecordatorioFirestoreDto = RecordatorioFirestoreDto(
     titulo = titulo,
-    descripcion = descripcion,
+    descripcion = descripcion.orEmpty(),
     categoria = categoria,
     prioridad = prioridad,
     estado = estado,
-    fecha = fecha
+    fecha = fecha,
+    eliminado = eliminado,
+    versionRemota = versionRemota
 )
 
 /**
- * Convierte un registro recibido del servicio en una entidad ya
- * sincronizada. Devuelve null si el DTO no es válido, para que un dato
- * defectuoso del servidor nunca llegue a la base local ni a la interfaz.
- * Los textos desconocidos se normalizan a los valores del dominio.
+ * Convierte un documento descargado en una entidad ya sincronizada de
+ * [uid]. Devuelve null si el documento no es válido, para que un dato
+ * defectuoso nunca llegue a Room ni a la interfaz. Los textos
+ * desconocidos se normalizan a los valores del dominio.
  */
-fun RecordatorioDto.toEntityOrNull(): RecordatorioEntity? {
-    val idValido = id?.takeIf { it.isNotBlank() } ?: return null
-    val tituloValido = titulo?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+fun RecordatorioFirestoreDto.toEntityRemota(
+    uid: String,
+    reminderId: String
+): RecordatorioEntity? {
+    if (uid.isBlank() || reminderId.isBlank()) return null
+    val tituloValido = titulo.trim().takeIf { it.isNotEmpty() } ?: return null
 
     return RecordatorioEntity(
         id = 0,
         titulo = tituloValido,
-        descripcion = descripcion?.trim()?.ifBlank { null },
+        descripcion = descripcion.trim().ifBlank { null },
         categoria = categoriaDesdeTexto(categoria).aTexto(),
         prioridad = prioridadDesdeTexto(prioridad).aTexto(),
         estado = estadoDesdeTexto(estado).aTexto(),
-        fecha = fecha?.takeIf { it > 0L } ?: System.currentTimeMillis(),
+        fecha = fecha.takeIf { it > 0L } ?: System.currentTimeMillis(),
         pendienteSincronizacion = false,
-        idRemoto = idValido,
-        eliminado = false,
+        idRemoto = reminderId,
+        eliminado = eliminado,
         versionLocal = 0L,
-        errorSincronizacion = null
+        errorSincronizacion = null,
+        usuarioId = uid,
+        versionRemota = versionRemota,
+        operacionPendienteId = ""
     )
 }

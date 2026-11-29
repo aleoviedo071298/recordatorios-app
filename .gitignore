@@ -17,3 +17,18 @@ local.properties
 # Kotlin / Android Studio
 .kotlin/
 .idea/
+
+# Firma release: nunca al repositorio
+keystore.properties
+keystore/
+*.jks
+*.keystore
+
+# Artefactos generados
+/release/
+
+# Pruebas de reglas de Firestore
+firestore-tests/node_modules/
+firestore-tests/resultado-reglas.txt
+firebase-debug.log
+firestore-debug.log

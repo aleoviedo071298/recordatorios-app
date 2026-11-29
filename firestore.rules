@@ -1,0 +1,50 @@
+rules_version = '2';
+
+// Cada cuenta solo puede leer y escribir sus propios recordatorios:
+// users/{uid}/reminders/{reminderId}. Todo lo demás está denegado.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function esDueno(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function esRecordatorioValido(datos) {
+      return datos.keys().hasOnly([
+               'titulo', 'descripcion', 'categoria', 'prioridad', 'estado',
+               'fecha', 'eliminado', 'versionRemota', 'ultimaOperacionId'
+             ])
+          && datos.titulo is string
+          && datos.titulo.size() > 0 && datos.titulo.size() <= 200
+          && datos.descripcion is string && datos.descripcion.size() <= 200
+          && datos.categoria in ['Estudio', 'Trabajo', 'Personal']
+          && datos.prioridad in ['Alta', 'Media', 'Baja']
+          && datos.estado in ['Pendiente', 'Completado', 'Cancelado']
+          && datos.fecha is int
+          && datos.eliminado is bool
+          && datos.versionRemota is int
+          && datos.ultimaOperacionId is string && datos.ultimaOperacionId.size() > 0;
+    }
+
+    match /users/{uid}/reminders/{reminderId} {
+      allow read: if esDueno(uid);
+
+      // Al crear, la versión arranca en 1.
+      allow create: if esDueno(uid)
+        && esRecordatorioValido(request.resource.data)
+        && request.resource.data.versionRemota == 1;
+
+      // Cada actualización sube la versión en 1 (control de concurrencia).
+      allow update: if esDueno(uid)
+        && esRecordatorioValido(request.resource.data)
+        && request.resource.data.versionRemota == resource.data.versionRemota + 1;
+
+      // La app usa borrado lógico (eliminado = true); no borra documentos.
+      allow delete: if false;
+    }
+
+    match /{documento=**} {
+      allow read, write: if false;
+    }
+  }
+}
