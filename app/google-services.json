@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1443981333",
+    "project_id": "recordatoriosapp-e8931",
+    "storage_bucket": "recordatoriosapp-e8931.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1443981333:android:117c00fa55e1d93beb061c",
+        "android_client_info": {
+          "package_name": "com.oviedo.recordatorios"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDYskqQSyvUhD_bnxGB7q9DhKuwc4VGj0A"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
