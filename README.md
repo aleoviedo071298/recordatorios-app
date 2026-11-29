@@ -1,138 +1,102 @@
 # RecordatoriosApp
 
-> App Android hecha con Kotlin y Jetpack Compose para gestionar recordatorios. La versión final usa Room como fuente local, sincroniza cada cuenta con Cloud Firestore, identifica a las personas con Firebase Authentication y se distribuye como APK y AAB release firmados.
+App de recordatorios para Android hecha con Kotlin y Jetpack Compose. Es el trabajo práctico de **Programación Mobile** (Teclab, Tecnicatura Superior en Programación) y la fui armando a lo largo de los cuatro módulos de la materia.
 
-![Kotlin](https://img.shields.io/badge/Kotlin-7F52FF?style=for-the-badge&logo=kotlin&logoColor=white)
-![Android](https://img.shields.io/badge/Android-34A853?style=for-the-badge&logo=android&logoColor=white)
-![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)
-![Firebase](https://img.shields.io/badge/Firebase-FFCA28?style=for-the-badge&logo=firebase&logoColor=black)
-![Room](https://img.shields.io/badge/Room-3DDC84?style=for-the-badge&logo=android&logoColor=white)
-![Gradle](https://img.shields.io/badge/Gradle-02303A?style=for-the-badge&logo=gradle&logoColor=white)
+## Entregas
 
-## Acerca del proyecto
+- **Actividad 1:** proyecto inicial, modelo de datos y la primera pantalla con el listado.
+- **Actividad 2:** pantallas de listado, creación y detalle, formulario con validaciones, ViewModel y navegación.
+- **Actividad 3:** DataStore, Room, sincronización en segundo plano y uso sin internet.
+- **Actividad 4 (esta):** cuentas con Firebase Authentication, sincronización con Cloud Firestore, reglas de seguridad y versión release firmada.
 
-Proyecto de **Programación Mobile**: Teclab, Tecnicatura Superior en Programación (Bimestre 2B). La app se desarrolló de forma incremental a lo largo de los cuatro módulos de la materia.
+Versión actual: `1.0.0-rc1` (versionCode 4).
 
-| Entrega | Contenido |
-|---|---|
-| **Actividad 1** | Proyecto inicial, modelo de dominio con data classes y sealed classes, primera pantalla de listado. |
-| **Actividad 2** | Listado, creación y detalle; formulario validado; ViewModel + UiState + StateFlow; Navigation Compose. |
-| **Actividad 3** | DataStore, Room, repositorio local-first, sincronización en segundo plano y funcionamiento offline. |
-| **Actividad 4** (actual) | Firebase Authentication, Cloud Firestore por usuario, reglas de seguridad, resolución de conflictos, pruebas automatizadas y release firmada. |
+## Capturas
 
-**Versión actual:** `1.0.0-rc1` (`versionCode` 4).
+Pruebas hechas en el emulador (Pixel 9 Pro, API 37) con el proyecto de Firebase.
 
-## Stack tecnológico
+| Crear | Editar sin internet | Vuelve la conexión |
+|:---:|:---:|:---:|
+| <img src="docs/actividad4/01_crear_sincronizado.png" width="220" alt="Recordatorio creado y sincronizado"> | <img src="docs/actividad4/02_offline_pendiente.png" width="220" alt="Cambio pendiente en modo avión"> | <img src="docs/actividad4/03_reconexion_sincronizado.png" width="220" alt="Cambio sincronizado al volver la red"> |
+| Queda sincronizado. | Queda pendiente hasta que vuelva la red. | Se manda y queda sincronizado. |
 
-| Capa | Detalle |
-|---|---|
-| **Lenguaje** | Kotlin 2.2 (KSP para Room) |
-| **UI** | Jetpack Compose + Material 3, Navigation Compose 2.10 |
-| **Estado** | ViewModel, StateFlow, Coroutines, `collectAsStateWithLifecycle` |
-| **Persistencia local** | Room 2.8 (recordatorios y conflictos) · Preferences DataStore (configuración) |
-| **Cloud** | Firebase Authentication (correo y contraseña) · Cloud Firestore |
-| **Segundo plano** | WorkManager 2.11 |
-| **SDK** | `minSdk` 26 · `targetSdk` / `compileSdk` 37 |
+| Reinstalar la app | Otra cuenta | Sesión inválida |
+|:---:|:---:|:---:|
+| <img src="docs/actividad4/04_reinstalar_recupera.png" width="220" alt="Datos recuperados después de reinstalar"> | <img src="docs/actividad4/05_otra_cuenta.png" width="220" alt="Otra cuenta solo ve sus datos"> | <img src="docs/actividad4/06_sesion_invalida.png" width="220" alt="Sesión cerrada por cuenta inhabilitada"> |
+| Los datos vuelven desde Firestore. | Solo se ven los recordatorios de esa cuenta. | Si la cuenta se inhabilita, se cierra la sesión. |
 
-## Arquitectura
+El mismo recordatorio en Firestore después de editarlo sin internet (no se duplicó, solo subió la versión):
 
-La interfaz siempre lee de **Room**. Firestore complementa los datos locales mediante una sincronización controlada: la app funciona igual sin conexión y envía los cambios cuando vuelve la red.
+<img src="docs/actividad4/09_firestore_documento.png" width="600" alt="Documento en la consola de Firestore">
+
+Prueba de las reglas en el Rules Playground: otra cuenta no puede leer el recordatorio, el dueño sí.
+
+| Otra cuenta | Dueño |
+|:---:|:---:|
+| <img src="docs/actividad4/07_reglas_denegado.jpg" width="400" alt="Lectura denegada"> | <img src="docs/actividad4/08_reglas_permitido.jpg" width="400" alt="Lectura permitida"> |
+
+## Tecnologías
+
+- Kotlin y Jetpack Compose (Material 3, Navigation Compose)
+- ViewModel, StateFlow y Coroutines
+- Room para los recordatorios y DataStore para las preferencias
+- WorkManager para sincronizar en segundo plano
+- Firebase Authentication y Cloud Firestore
+- minSdk 26, targetSdk y compileSdk 37
+
+## Cómo funciona
+
+La pantalla siempre lee los datos de Room. Cuando se crea o se edita un recordatorio, primero se guarda en Room como pendiente y después WorkManager lo manda a Firestore cuando hay internet. Por eso la app se puede usar sin conexión.
 
 ```
-Compose ──evento──▶ ViewModel ──▶ RepositorioRoom ──1. escribe (pendiente)──▶ Room
-   ▲                                   │                                      │
-   └──────── StateFlow ◀── Flow (filtrado por uid) ◀─────────────────────────┘
-                                       │ 2. programa
-                                       ▼
-            WorkManager ──▶ SincronizadorFirestore ──▶ Firestore  users/{uid}/reminders/{id}
-            (trabajo único  ImportadorFirestore    ◀──  (transacción con versión)
-             por cuenta)    ResolverConflictos
+Pantalla (Compose) -> ViewModel -> Repositorio -> Room
+                                       |
+                                       v
+                                  WorkManager -> Firestore (users/{uid}/reminders/{id})
 ```
 
-- Ninguna función `@Composable` llama a Firebase. Los ViewModel dependen de interfaces (`RecordatorioRepository`, `AuthRepository`), no de clases de Firebase.
-- Los errores del proveedor se traducen en la capa de datos: la interfaz recibe estados de carga, éxito y error con mensajes propios.
-
-## Sincronización con Firestore
-
-Cada recordatorio tiene un UUID estable (`idRemoto`) que es el id del documento en Firestore, así un reintento modifica el mismo documento y no crea otro.
-
-| Campo | Uso |
-|---|---|
-| `pendienteSincronizacion` | Hay cambios locales sin confirmar por el servidor. |
-| `operacionPendienteId` / `ultimaOperacionId` | Identifican cada cambio. Si un envío se repite (corte de red, app cerrada antes de confirmar), el servidor reconoce la operación y no la aplica dos veces. |
-| `versionLocal` | Sube con cada edición local; solo se confirma lo que realmente se envió. |
-| `versionRemota` | Versión del documento. La escritura es una transacción que exige la versión esperada: si otro dispositivo lo cambió, se detecta un conflicto. |
-| `eliminado` | Borrado lógico, que también se sincroniza. |
-
-| Situación | Qué hace la app |
-|---|---|
-| Sin red, timeout o servidor no disponible | El cambio queda pendiente; WorkManager reintenta con backoff exponencial. |
-| Rechazo permanente (permisos, datos inválidos) | El registro queda con error, se sigue con los demás y se puede reintentar desde la interfaz. |
-| Conflicto (cambio remoto concurrente) | Se registra un solo conflicto por registro y no se bloquea al resto. En la pantalla **Conflictos** se elige conservar la versión local o la remota. |
-| Sesión distinta o inválida | Se detiene sin enviar ni guardar datos de otra cuenta. |
-
-La descarga (`ImportadorFirestore`) recupera los datos en otro dispositivo y nunca pisa un cambio local pendiente.
+- Las pantallas no llaman a Firebase: eso queda en la capa de datos.
+- Cada recordatorio tiene un id fijo (UUID) que también es el id en Firestore, así si un envío se repite no se crea un duplicado.
+- Cada documento tiene un número de versión. Si dos dispositivos cambian lo mismo, la app lo marca como conflicto y en la pantalla **Conflictos** se elige qué versión dejar.
 
 ## Seguridad
 
-- **Autenticación:** Firebase Authentication. La app no guarda contraseñas ni tokens; al abrirla verifica la sesión con el servidor y, si la cuenta fue deshabilitada o eliminada, cierra la sesión.
-- **Autorización en el servidor:** [`firestore.rules`](firestore.rules) permite a cada cuenta leer y escribir solo `users/{su uid}/reminders`, valida los campos, exige que la versión suba de a una y no permite borrar documentos. La visibilidad de los botones no es el único control.
-- **Aislamiento local:** todas las consultas de Room filtran por `usuarioId`. Al cambiar de cuenta, la otra persona no ve los datos de la sesión anterior; al cerrar sesión se cancela la sincronización de esa cuenta.
-- **Protección local:** la base y las preferencias están excluidas de las copias de seguridad de Android.
-- **Firma:** la clave y sus contraseñas no están en el repositorio.
+- Para entrar hay que iniciar sesión con correo y contraseña (Firebase Authentication). La app no guarda la contraseña.
+- Las reglas de Firestore ([`firestore.rules`](firestore.rules)) solo dejan leer y escribir los recordatorios propios.
+- En el teléfono, las consultas de Room filtran por usuario, así que si cambia la cuenta no se ven los datos de la anterior.
+- Si la cuenta se inhabilita o se borra, al abrir la app se cierra la sesión.
+- Los datos de la firma no están en el repositorio.
 
 ## Pruebas
 
-| Tipo | Qué cubre | Cómo ejecutarlas |
-|---|---|---|
-| Unitarias (JVM) | ViewModels con repositorios simulados (cargando, éxito, error, sesión inválida), mapeos y validaciones | `./gradlew testDebugUnitTest` |
-| Instrumentadas | Room real con Firestore simulado: creación, edición offline, reintento sin duplicar, borrado, recuperación en otro dispositivo, conflictos, aislamiento entre cuentas y migraciones 1 → 8 | `./gradlew connectedDebugAndroidTest` (emulador o dispositivo) |
-| Reglas de Firestore | 16 casos con Firebase Emulator Suite: acceso propio, acceso ajeno, sin sesión, versión y validación de datos | `.\firestore-tests\correr.ps1` (requiere Node.js) |
+- Unitarias: `./gradlew testDebugUnitTest`
+- Instrumentadas (con emulador): `./gradlew connectedDebugAndroidTest`
+- Reglas de Firestore con el emulador de Firebase: `.\firestore-tests\correr.ps1` (necesita Node.js)
 
-## Configuración y compilación
+## Cómo ejecutarla
 
-**Requisitos:** Android Studio reciente con SDK 37, y un emulador o un dispositivo con depuración USB.
+Se necesita Android Studio con el SDK 37 y un emulador o un celular.
 
 ```bash
 git clone https://github.com/aleoviedo071298/recordatorios-app.git
 ```
 
-1. Abrir la carpeta en Android Studio y esperar la sincronización de Gradle.
-2. Ejecutar la configuración `app` (variante debug).
+1. Abrir la carpeta en Android Studio y esperar que sincronice Gradle.
+2. Ejecutar la configuración `app`.
 
-**Firebase Emulator (opcional, solo debug):** con `RECORDATORIOS_FIREBASE_EMULATOR_HOST=10.0.2.2` en `gradle.properties`, la variante debug usa Auth y Firestore locales en lugar del proyecto real. Ver [`gradle.properties.example`](gradle.properties.example).
+Opcional: para usar el emulador de Firebase en vez del proyecto real, ver [`gradle.properties.example`](gradle.properties.example).
 
-### Release firmada
+### Versión release
 
-1. Crear un keystore fuera del control de versiones (por ejemplo, en `keystore/`, que está en `.gitignore`).
-2. Copiar [`keystore.properties.example`](keystore.properties.example) como `keystore.properties` y completar ruta, alias y contraseñas.
-3. Generar los artefactos:
+1. Crear un keystore fuera del repositorio (la carpeta `keystore/` está en el `.gitignore`).
+2. Copiar [`keystore.properties.example`](keystore.properties.example) como `keystore.properties` y completar los datos.
+3. Ejecutar:
 
 ```bash
 ./gradlew assembleRelease bundleRelease
 ```
 
-Salidas: `app/build/outputs/apk/release/app-release.apk` y `app/build/outputs/bundle/release/app-release.aab`. Sin `keystore.properties` la release se compila sin firmar.
-
-| Build type | versionName | Uso |
-|---|---|---|
-| `debug` | `1.0.0-rc1-debug` | Desarrollo; puede apuntar a Firebase Emulator. |
-| `release` | `1.0.0-rc1` | Versión candidata para testers: firmada, R8 activado, no depurable. |
-
-## Estructura
-
-```
-app/src/main/java/com/oviedo/recordatorios/
-├── MainActivity.kt / RecordatoriosApplication.kt   Navegación según la sesión y dependencias
-├── data/
-│   ├── auth/            AuthRepository y su implementación con Firebase
-│   ├── local/           Entidades, DAO, base de datos y migraciones (esquema en app/schemas)
-│   ├── mapper/          Dominio ↔ Room ↔ Firestore
-│   ├── preferences/     DataStore
-│   ├── remote/firestore Fuente remota y modelo del documento
-│   └── sync/            Sincronizador, importador, conflictos y WorkManager
-└── ui/                  Pantallas, componentes, estados y ViewModels
-```
+El APK queda en `app/build/outputs/apk/release/` y el AAB en `app/build/outputs/bundle/release/`.
 
 ---
 
